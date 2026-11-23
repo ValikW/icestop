@@ -827,6 +827,15 @@ $("hitch").innerHTML = [
   ["Проехало мимо", DATA.hitch.refusals],
 ].map(([l,v]) => `<div><div class="h">${l}</div><div class="num" style="font-size:28px;font-weight:700;letter-spacing:-.02em">${v}</div></div>`).join("");
 
+// ночёвки: Мак раз в час размечает по кружочкам (feed/review.py → /feed/nights.json {"день": "где"}); нет файла — остаётся DATA
+try {
+  const x = new XMLHttpRequest(); x.open("GET", "/feed/nights.json?" + Math.floor(Date.now() / 6e4), false); x.send();
+  if (x.status == 200) {
+    const n = {};
+    for (const v of Object.values(JSON.parse(x.responseText))) if (v) n[v] = (n[v] || 0) + 1;
+    if (Object.keys(n).length) DATA.nights = Object.fromEntries(Object.entries(n).sort((a, b) => b[1] - a[1]));
+  }
+} catch (e) {}
 const maxN = Math.max(...Object.values(DATA.nights));
 $("nights").innerHTML = Object.entries(DATA.nights).map(([k,v]) =>
   `<div><span>${k}</span><i style="width:${v/maxN*100}%"></i><b class="num">${v}</b></div>`).join("");
