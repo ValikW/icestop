@@ -859,7 +859,8 @@ const FEED = "https://ice-stop.ru/feed/";
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
 const clip = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s\S*$/, "") + "…" : t; };
 let feedDays = null, diaryShown = 7, diaryWho = "all";
-const placeOn = day => { let pl = ""; DATA.track.forEach(t => { if (t.date <= day) pl = t.place.split(" · ").pop(); }); return pl; };
+// город — только в день, когда его назвали; дальше до новой точки — страна (иначе неделю висит «Багдад», а они уже у Иордании)
+const placeOn = day => { let t0; DATA.track.forEach(t => { if (t.date <= day) t0 = t; }); return !t0 ? "" : t0.date === day ? t0.place.split(" · ").pop() : t0.place.split(" · ")[0]; };
 const postBody = p => p.title || p.summary || p.text || p.transcript || "";
 const postHTML = (p, main) => {
   const m = p.kind === "circle" || p.kind === "video" ? `<button class="rv" aria-label="Смотреть: ${p.author}"><video src="${FEED + p.media}" poster="${p.poster ? FEED + p.poster : ""}" preload="none" playsinline></video></button>`
