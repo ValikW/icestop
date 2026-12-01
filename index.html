@@ -55,12 +55,9 @@ main>section.alt{background:var(--alt)}
 .fx .head h2,.fx .head p{opacity:0;transform:translateY(28px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1)}
 .fx .head p{transition-delay:.15s}
 .fx .head.seen h2,.fx .head.seen p{opacity:1;transform:none}
-/* маршрут под прокрутку: карта замирает, пока линия идёт от Москвы к точке «Мы здесь» */
-.fx #route .in{position:sticky}
-/* закреплённая карта целиком помещается в окно вместе с заголовком, плашка этапа всегда видна */
+/* карта целиком помещается в окно вместе с заголовком, плашка этапа всегда видна */
 .fx #route .map svg{max-height:max(300px,calc(100svh - 250px))}
-.stage{position:absolute;left:14px;bottom:14px;right:74px;max-width:420px;padding:12px 16px;border-radius:18px;font-size:15px;line-height:1.35}
-.stage{display:flex;flex-direction:column;gap:10px;width:min(320px,calc(100% - 100px));max-width:none;right:auto;padding:14px;border-radius:24px}
+.stage{position:absolute;left:14px;bottom:14px;display:flex;flex-direction:column;gap:10px;width:min(320px,calc(100% - 100px));padding:14px;border-radius:24px;font-size:15px;line-height:1.35}
 .stage>*{animation:stageIn .45s cubic-bezier(.2,.8,.2,1)}
 @keyframes stageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .stage img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:16px}
@@ -452,8 +449,8 @@ footer .in{display:flex;justify-content:space-between;align-items:center;gap:16p
   <section class="hero">
     <div class="in">
       <div class="now"><span class="dot" aria-hidden="true"></span><span>Сейчас: <b id="nowPlace" style="color:var(--ink);font-weight:600"></b> · обновлено <span id="updated"></span></span></div>
-      <h1 id="title"></h1>
-      <p class="sub" id="subtitle"></p>
+      <h1 id="title">Двое автостопом в Антарктиду</h1>
+      <p class="sub" id="subtitle">Из Москвы через Кавказ до Ледяного континента без единого купленного билета</p>
       <div class="ctas"><a class="chev" href="#route">Смотреть маршрут</a><a class="chev" href="#support">Поддержать</a></div>
       <figure class="shot" style="margin-bottom:0">
         <div class="pic"><div id="photo"></div>
@@ -1317,38 +1314,78 @@ if (fxOn) document.documentElement.classList.add("fx");
 // карта и эффекты ждут d3 (грузится с defer), а текст страницы виден сразу
 addEventListener("DOMContentLoaded", () => {
   drawMap();
-  if (!fxOn) return;
-  const secs = [...document.querySelectorAll("main > section")];
-  const navH = () => document.querySelector(".nav").offsetHeight;
-  // карта замирает на ~2 экрана прокрутки, пока рисуется маршрут
-  const routeSec = $("route"), routeIn = routeSec.querySelector(".in");
+  const routeSec = $("route"), mapEl = $("map");
   let stages = [{f: 0, t: "Старт · Москва", d: DATA.track[0] && new Date(DATA.track[0].date)}].concat(
     [...DATA.days].reverse().filter(d => d.type === "road" || d.type === "fail")
       .map(d => ({f: d.type === "fail" ? routeFrac("Тбилиси") + 0.002 : routeFrac(d.to), t: `День ${d.n} · ${d.title}`, d: new Date(d.date), photo: d.photo})))
     .sort((a, b) => a.f - b.f);
   stages.forEach(st => { if (st.photo) new Image().src = st.photo; });
+
+  const dDate = st => st.d ? st.d.toLocaleDateString("ru-RU", {day:"numeric", month:"long"}) : "";
+  let lastStage = -1, mapP = 1;
+
+  const renderStage = p => {
+    mapP = Math.max(0, Math.min(1, p));
+    routeScrub && routeScrub(mapP);
+    let k = 0; stages.forEach((st, i) => { if (st.f <= mapP + 1e-6) k = i; });
+    if (k !== lastStage) {
+      lastStage = k; const st = stages[k];
+      if (st) $("stage").innerHTML = `<div><b>${dDate(st)}</b>${st.t}</div>` + (st.photo ? `<img src="${st.photo}" alt="Фото этого дня из Telegram">` : "");
+    }
+  };
+
   feedReady.then(fd => { if (!fd || !routeFracDay) return;
     stages = fd.slice().reverse().map(d => { const m = d.posts.find(p => p.id === d.main) || d.posts[0];
       const dn = Math.floor((new Date(d.day) - new Date(DATA.startDate)) / dayMs) + 1;
       return {f: routeFracDay(d.day), t: `День ${dn}${d.place ? " · " + esc(d.place) : ""} · ${esc(clip(d.title || m.title || m.summary || m.text || m.transcript, 110))}`, d: new Date(d.day),
         photo: m.kind === "photo" ? FEED + m.media : m.poster ? FEED + m.poster : (d.posts.find(p => p.kind === "photo") ? FEED + d.posts.find(p => p.kind === "photo").media : "")}; })
       .sort((a, b) => a.f - b.f || a.d - b.d);
-    lastStage = -1; routeTick(); });
-  const dDate = st => st.d ? st.d.toLocaleDateString("ru-RU", {day:"numeric", month:"long"}) : "";
-  let lastStage = -1;
-  const routeTick = () => {
-    const r = routeSec.getBoundingClientRect(), pad = parseFloat(getComputedStyle(routeSec).paddingTop);
-    const travel = routeSec.offsetHeight - routeIn.offsetHeight - 2 * pad;
-    const p = Math.max(0, Math.min(1, (navH() - r.top - pad) / travel));
-    routeScrub && routeScrub(p);
-    let k = 0; stages.forEach((st, i) => { if (st.f <= p + 1e-6) k = i; });
-    if (k !== lastStage) { lastStage = k; const st = stages[k];
-      $("stage").innerHTML = `<div><b>${dDate(st)}</b>${st.t}</div>` + (st.photo ? `<img src="${st.photo}" alt="Фото этого дня из Telegram">` : ""); }
-  };
+    lastStage = -1; renderStage(mapP); });
+
+  // исходно показываем актуальную точку
+  renderStage(1);
+
+  // Колесо мыши над картой листает маршрут по дням. Вне карты сайт скроллится свободно.
+  let animId = 0, animating = false;
+  mapEl.addEventListener("wheel", e => {
+    if (e.ctrlKey || e.metaKey) return; // Ctrl/Cmd+колесо оставляем для зума D3
+    if (animating) { animating = false; cancelAnimationFrame(animId); }
+    // На концах пути отдаём скролл странице, если крутят дальше
+    if ((mapP >= 1 && e.deltaY > 0) || (mapP <= 0 && e.deltaY < 0)) return;
+    e.preventDefault();
+    renderStage(mapP + e.deltaY * 0.0009);
+  }, {passive: false});
+
+  // Плавная прорисовка пути один раз при первом появлении карты
+  if (fxOn && "IntersectionObserver" in window) {
+    let played = false;
+    const mapObs = new IntersectionObserver(es => {
+      if (es[0].isIntersecting && !played) {
+        played = true; mapObs.disconnect();
+        if (mapP >= 0.99) {
+          animating = true; renderStage(0);
+          const t0 = performance.now(), dur = 1400;
+          const step = now => {
+            if (!animating) return;
+            const q = Math.min(1, (now - t0) / dur), ease = 1 - Math.pow(1 - q, 3);
+            renderStage(ease);
+            if (q < 1) animId = requestAnimationFrame(step);
+            else { animating = false; renderStage(1); }
+          };
+          animId = requestAnimationFrame(step);
+        }
+      }
+    }, {threshold: 0.25});
+    mapObs.observe(routeSec);
+  }
+
+  if (!fxOn) return;
+  const secs = [...document.querySelectorAll("main > section")].filter(s => getComputedStyle(s).display !== "none");
+  const navH = () => document.querySelector(".nav").offsetHeight;
+
   // 1. секция прилипает, когда её низ доходит до низа экрана (короткая — сразу под шапкой)
   const place = () => secs.forEach((el, i) => {
-    if (el === routeSec) { routeIn.style.top = navH() + "px"; el.style.minHeight = (routeIn.offsetHeight + innerHeight * 2.2) + "px"; }
-    if (phone) return; // на телефоне секции идут одна за другой, залипает только карта
+    if (phone) return; // на телефоне секции идут одна за другой
     el.style.zIndex = i + 1;
     el.style.top = (i === secs.length - 1 ? "auto" : Math.min(navH(), innerHeight - el.offsetHeight) + "px");
     if (i === secs.length - 1) el.style.position = "relative";
@@ -1361,7 +1398,6 @@ addEventListener("DOMContentLoaded", () => {
       const p = next ? Math.min(1, Math.max(0, 1 - next.getBoundingClientRect().top / innerHeight)) : 0;
       el.style.setProperty("--p", p.toFixed(3));
     });
-    routeTick();
     // параллакс: слой отстаёт от прокрутки на долю d (дальние — сильнее), пока первый экран на виду
     const ph = document.querySelector(".photo");
     if (ph) { const u = 1600 / ph.getBoundingClientRect().width, y = Math.min(scrollY, secs[0].offsetHeight + innerHeight);
